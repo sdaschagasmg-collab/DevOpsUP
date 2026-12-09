@@ -44,6 +44,9 @@ jobs:
       - name: Run tests
         run: dotnet test DevOpsUP.slnx --configuration Release --no-restore --verbosity normal
 
+      - name: Test automatic versioning
+        run: python3 -m unittest discover -s tests/versioning -v
+
   build:
     name: Build
     runs-on: ubuntu-latest
