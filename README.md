@@ -33,7 +33,8 @@ API REST de gestión de productos desarrollada como Trabajo Práctico Integrador
 DevOpsUP/
 ├── .github/workflows/
 │   ├── ci.yml                             # CI: lint, tests y build en cada PR
-│   └── docker-publish.yml                 # Build, push a Docker Hub y deploy hook de Render al publicar tag vX.Y.Z
+│   ├── release.yml                        # Calcula y crea el próximo tag desde main
+│   └── docker-publish.yml                 # Publica la imagen y llama al deploy hook de Render
 ├── docs/evidencias/                       # Capturas usadas en el informe
 ├── grafana/dashboards/
 │   └── products-api-golden-signals.json   # Dashboard personalizado (Golden Signals)
@@ -167,6 +168,8 @@ El workflow `.github/workflows/ci.yml` se ejecuta en cada Pull Request hacia `ma
 | `Unit Tests` | `dotnet test` en modo Release |
 | `Build` | `dotnet build` en Release. Depende de `Lint` y `Unit Tests` (`needs`) |
 
+El job `Unit Tests` también prueba el cálculo de versiones con `python3 -m unittest discover -s tests/versioning -v`.
+
 Un Pull Request solo puede mergearse si estos jobs finalizan exitosamente (Andon Cord).
 
 ![Pipeline de CI con los tres checks en verde](docs/evidencias/ci-pr-checks-green.png)
@@ -179,7 +182,20 @@ El proyecto utiliza Semantic Versioning (SemVer) para el etiquetado de releases,
 - MINOR: nuevas funcionalidades compatibles con versiones anteriores.
 - PATCH: correcciones de errores compatibles con versiones anteriores.
 
-Cada versión se publica como un **Release de GitHub** asociado a un tag `vX.Y.Z` sobre `main`. Ese tag es el que dispara la publicación de la imagen Docker, de modo que el artefacto en Docker Hub queda trazable a un release y a un commit concretos.
+Al integrar un PR en `main`, `.github/workflows/release.yml` busca el mayor tag SemVer estable alcanzable y analiza todos los commits posteriores:
+
+| Cambio | Incremento desde `v1.0.3` |
+|--------|----------------------------|
+| `fix:` o `fix(api):` | `v1.0.4` |
+| `feat:` o `feat(api):` | `v1.1.0` |
+| `feat!:` o un footer `BREAKING CHANGE:` | `v2.0.0` |
+| Solo `docs:`, `test:`, `ci:`, `chore:` u otros tipos sin ruptura | No publica una versión |
+
+Si hay varios cambios, prevalece el incremento mayor. Se ignoran tags de pre-release y de ramas no alcanzables desde el commit. Es necesario tener un tag estable inicial; si no existe, el workflow falla en lugar de inventar una versión. El merge mediante squash debe conservar un título Conventional Commit representativo del cambio; con merge commits se analizan también los commits integrados. Los cambios que no sean `feat` ni `fix` pueden marcar una ruptura con `!` o el footer `BREAKING CHANGE:`.
+
+El workflow crea el tag en el commit integrado y **llama directamente** al workflow reutilizable de publicación. Esto es importante porque los eventos generados por `GITHUB_TOKEN` normalmente no disparan otros workflows. No se crea automáticamente un objeto GitHub Release: el tag es la referencia de la versión y se puede crear un Release manualmente si se necesita.
+
+El job de versionado solicita `contents: write` para crear el tag y el de publicación solo `contents: read`. La configuración de Actions y las reglas de protección de tags deben permitir al token de Actions crear tags `v*`; la rama `main` sigue protegida y no recibe pushes directos. Los despliegues automáticos se serializan. Si falla la publicación o el hook después de crear el tag, se puede reejecutar el workflow fallido **antes de desplegar una versión posterior**: reutilizará el tag existente en ese commit. Un hook aceptado solo confirma que Render recibió la solicitud, no que el despliegue haya terminado correctamente.
 
 La última versión publicada es **`v1.0.3`**.
 
@@ -191,7 +207,7 @@ El proyecto cuenta con un workflow de GitHub Actions que construye y publica aut
 
 ### Publicación automática
 
-El workflow `.github/workflows/docker-publish.yml` se ejecuta automáticamente cuando se publica un tag con formato SemVer, por ejemplo:
+El workflow `.github/workflows/docker-publish.yml` es llamado por el flujo automático y también admite un push manual de un tag estable SemVer, por ejemplo:
 
 ```text
 v1.0.3
@@ -248,10 +264,10 @@ El despliegue continuo automático está **implementado** mediante Deploy Hook d
 
 Flujo:
 
-1. Se publica un tag SemVer `vX.Y.Z`.
-2. GitHub Actions construye y publica la imagen `sdcsoftsolutions/devopsup:vX.Y.Z`.
+1. Al integrar el PR, GitHub Actions calcula y crea el tag SemVer `vX.Y.Z`.
+2. El mismo flujo invoca la publicación, que construye y publica la imagen `sdcsoftsolutions/devopsup:vX.Y.Z` desde ese commit.
 3. El workflow llama al Deploy Hook de Render con `imgURL=docker.io/sdcsoftsolutions/devopsup:vX.Y.Z`.
-4. Render despliega esa versión y deja el servicio disponible en:
+4. Se comprueba en Render que el despliegue terminó correctamente con esa imagen y que el servicio está disponible en:
 
 ```text
 https://devopsup-api.onrender.com/swagger/index.html
@@ -304,8 +320,8 @@ flowchart LR
 
     CI -->|checks en verde| MERGE[Merge a main]
     CI -.->|falla: Andon Cord| STOP[Merge bloqueado]
-    MERGE --> TAG[Release / tag SemVer vX.Y.Z]
-    TAG --> PUB[GitHub Actions<br/>docker build + push]
+    MERGE --> TAG[Versionado automático<br/>tag SemVer vX.Y.Z]
+    TAG -->|llamada directa| PUB[GitHub Actions<br/>docker build + push]
     PUB --> HUB[(Docker Hub<br/>devopsup:vX.Y.Z)]
     HUB --> RENDER[Render<br/>Deploy Hook + imgURL]
 
@@ -318,7 +334,7 @@ flowchart LR
 | Linter | `dotnet format` |
 | Runner de CI | GitHub Actions (`ubuntu-latest`) |
 | Tests | xUnit + Moq |
-| Versionado y releases | SemVer + GitHub Releases |
+| Versionado y releases | Conventional Commits + tags SemVer |
 | Registro de imágenes | Docker Hub |
 | Hosting/CD | Render (Deploy Hook) |
 | Observabilidad | OpenTelemetry + Grafana Cloud |
@@ -336,7 +352,7 @@ flowchart LR
 
 - **GitHub Flow (trunk-based simplificado):** `main` siempre estable, ramas cortas y PRs obligatorios.
 - **Protección de ramas:** ruleset activo sobre `main` con PR obligatorio y checks `Lint`, `Unit Tests` y `Build` requeridos.
-- **Versionado:** SemVer mediante Releases de GitHub con tags `vX.Y.Z`, que disparan la publicación de la imagen con ese mismo tag y el despliegue automático en Render.
+- **Versionado:** Conventional Commits determinan el próximo tag SemVer `vX.Y.Z`; el flujo invoca directamente la publicación de esa imagen y el hook de Render.
 
 ### 3. Aplicación de la filosofía DevOps
 

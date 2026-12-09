@@ -1,0 +1,46 @@
+name: Automatic version and deploy
+
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: automatic-release-main
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.calculate.outputs.version }}
+    steps:
+      - name: Checkout full history and tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Calculate version
+        id: calculate
+        run: python3 scripts/next_version.py >> "$GITHUB_OUTPUT"
+
+      - name: Create and push tag
+        if: steps.calculate.outputs.create_tag == 'true'
+        env:
+          VERSION: ${{ steps.calculate.outputs.version }}
+        run: |
+          git tag "$VERSION" "$GITHUB_SHA"
+          git push origin "refs/tags/$VERSION"
+
+  publish:
+    needs: version
+    if: needs.version.outputs.version != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      commit: ${{ github.sha }}
+    secrets: inherit

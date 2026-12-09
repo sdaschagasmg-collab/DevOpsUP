@@ -25,6 +25,8 @@ bld/
 *.trx
 *.coverage
 *.coveragexml
+__pycache__/
+*.pyc
 
 ## Docker
 docker-compose.override.yml
