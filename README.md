@@ -184,10 +184,10 @@ El proyecto utiliza Semantic Versioning (SemVer) para el etiquetado de releases,
 
 Al integrar un PR en `main`, `.github/workflows/release.yml` busca el mayor tag SemVer estable alcanzable y analiza todos los commits posteriores:
 
-| Cambio | Incremento desde `v1.0.3` |
+| Cambio | Incremento desde `v1.1.0` |
 |--------|----------------------------|
-| `fix:` o `fix(api):` | `v1.0.4` |
-| `feat:` o `feat(api):` | `v1.1.0` |
+| `fix:` o `fix(api):` | `v1.1.1` |
+| `feat:` o `feat(api):` | `v1.2.0` |
 | `feat!:` o un footer `BREAKING CHANGE:` | `v2.0.0` |
 | Solo `docs:`, `test:`, `ci:`, `chore:` u otros tipos sin ruptura | No publica una versión |
 
@@ -197,7 +197,9 @@ El workflow crea el tag en el commit integrado y **llama directamente** al workf
 
 El job de versionado solicita `contents: write` para crear el tag y el de publicación solo `contents: read`. La configuración de Actions y las reglas de protección de tags deben permitir al token de Actions crear tags `v*`; la rama `main` sigue protegida y no recibe pushes directos. Los despliegues automáticos se serializan. Si falla la publicación o el hook después de crear el tag, se puede reejecutar el workflow fallido **antes de desplegar una versión posterior**: reutilizará el tag existente en ese commit. Un hook aceptado solo confirma que Render recibió la solicitud, no que el despliegue haya terminado correctamente.
 
-La última versión publicada es **`v1.0.3`**.
+La última versión publicada es **[`v1.1.0`](https://github.com/sdaschagasmg-collab/DevOpsUP/releases/tag/v1.1.0)**.
+
+Evidencia histórica de la release `v1.0.3`:
 
 ![Release v1.0.3 en GitHub](docs/evidencias/release-v1.0.3.png)
 
@@ -210,7 +212,7 @@ El proyecto cuenta con un workflow de GitHub Actions que construye y publica aut
 El workflow `.github/workflows/docker-publish.yml` es llamado por el flujo automático y también admite un push manual de un tag estable SemVer, por ejemplo:
 
 ```text
-v1.0.3
+v1.1.0
 ```
 
 El workflow realiza las siguientes tareas:
@@ -225,19 +227,19 @@ El workflow realiza las siguientes tareas:
 La imagen publicada está disponible en:
 
 ```text
-sdcsoftsolutions/devopsup:v1.0.3
+sdcsoftsolutions/devopsup:v1.1.0
 ```
 
 Para descargarla:
 
 ```bash
-docker pull sdcsoftsolutions/devopsup:v1.0.3
+docker pull sdcsoftsolutions/devopsup:v1.1.0
 ```
 
 Para ejecutar la imagen:
 
 ```bash
-docker run -p 8080:8080 sdcsoftsolutions/devopsup:v1.0.3
+docker run -p 8080:8080 sdcsoftsolutions/devopsup:v1.1.0
 ```
 
 Luego, la API estará disponible en:
@@ -246,7 +248,7 @@ Luego, la API estará disponible en:
 http://localhost:8080
 ```
 
-Evidencia de la publicación del tag `v1.0.3` en Docker Hub:
+Evidencia histórica de la publicación del tag `v1.0.3` en Docker Hub:
 
 ![Tag v1.0.3 publicado en Docker Hub](docs/evidencias/dockerhub-tag-v1.0.3.png)
 
@@ -261,6 +263,7 @@ La publicación en Docker Hub y el despliegue en Render utilizan los siguientes 
 ### Despliegue continuo (CD)
 
 El despliegue continuo automático está **implementado** mediante Deploy Hook de Render.
+La versión desplegada en Render es `v1.1.0`.
 
 Flujo:
 
@@ -273,7 +276,7 @@ Flujo:
 https://devopsup-api.onrender.com/swagger/index.html
 ```
 
-Evidencias:
+Evidencias históricas del despliegue y de Swagger en Render (la captura del deploy corresponde a `v1.0.3`):
 
 ![Deploy exitoso en Render vía Deploy Hook (v1.0.3)](docs/evidencias/deploy-hook-render-v1.0.3.png)
 ![Swagger en Render](docs/evidencias/swagger-render.png)
